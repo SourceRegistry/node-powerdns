@@ -7,17 +7,15 @@ export default defineConfig({
     build: {
         lib: {
             entry: 'src/index.ts',
-            formats: ['es', 'cjs'],
-            fileName: (format) => `index.${format}.js`
+            // ESM only. CommonJS consumers can still require() it on Node 22.12+.
+            formats: ['es'],
+            fileName: () => 'index.js'
         },
         rollupOptions: {
-            output: {
-                exports: 'named'
-            },
             external: ["crypto"],
         },
         sourcemap: true,
-        target: 'node24'
+        target: 'node22'
     },
     plugins: [dts()]
 });

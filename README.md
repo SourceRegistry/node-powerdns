@@ -45,7 +45,7 @@ You can import the client as either the default export or the named `Client` exp
 npm install node-powerdns
 ```
 
-Node.js 18 or newer is recommended because the client relies on the built-in `fetch()` API.
+Requires Node.js 22.12 or newer.
 
 ---
 
@@ -75,6 +75,14 @@ const client = new PowerDNS({
   version: '/api/v1'
 });
 ```
+
+This package is ESM-only. CommonJS code can still load it with `require()`, which Node.js 22.12+ supports for ES modules:
+
+```js
+const { Client, Versions } = require('node-powerdns');
+```
+
+TypeScript projects that compile to CommonJS need `"module": "node20"` or `"nodenext"` (TypeScript 5.8+) for this to type-check.
 
 ### 2. Read server information
 
@@ -173,6 +181,32 @@ Use the RRSet helper to create, update, or delete records inside an existing zon
 
 ---
 
+### PowerDNS 5.2 features
+
+These options need PowerDNS Authoritative 5.2 or newer:
+
+```ts
+// Include the number of records in the response
+const zone = await client.zones().get({ id: 'example.org.' }, { record_count: true });
+console.log(zone.record_count);
+
+// Accept record contents that differ from their normalized form (strict by default)
+await client.zones().create({ name: 'example.org.', kind: ZoneType.Native, relaxed_content_parsing: true });
+await client
+  .zones()
+  .rrset({ id: 'example.org.' }, { name: 'www.example.org.', type: 'TXT', ttl: 300 }, { relaxed_content_parsing: true })
+  .create({ record: { content: '"hello"', disabled: false } });
+
+// Transfer a secondary zone from a specific primary
+await client.zones().axfrRetrieve({ id: 'example.org.' }, { primary: '192.0.2.53' });
+
+// Address one of several TSIG keys that share a name
+await client.tsigkeys.getWithAlgorithm({ id: 'tsig.', algorithm: 'hmac-sha256' });
+await client.tsigkeys.deleteWithAlgorithm({ id: 'tsig.', algorithm: 'hmac-sha256' });
+```
+
+---
+
 ### `client.metrics.get()`
 
 ```ts
@@ -263,7 +297,7 @@ try {
 
 ## Runtime requirements
 
-- Node.js 18+.
+- Node.js 22.12+.
 - A reachable PowerDNS Authoritative API endpoint.
 - A valid PowerDNS API key supplied through `X-API-Key`.
 
