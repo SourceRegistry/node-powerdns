@@ -87,6 +87,11 @@ export type ZoneSummary = {
 export type Zone = ZoneSummary & {
 	type?: 'Zone';
 	rrsets?: RRSet[];
+	/**
+	 * Number of records in `rrsets`. Only present when the zone is fetched with
+	 * the `record_count` option (PowerDNS 5.2+).
+	 */
+	record_count?: number;
 	nsec3param?: string;
 	nsec3narrow?: boolean;
 	presigned?: boolean;
@@ -120,6 +125,11 @@ export type ZoneCreateRequest = {
 	master_tsig_key_ids?: string[];
 	slave_tsig_key_ids?: string[];
 	rrsets?: RRSet[];
+	/**
+	 * Accept record contents that differ from their normalized form instead of
+	 * rejecting them. Defaults to `false` (strict). Requires PowerDNS 5.2+.
+	 */
+	relaxed_content_parsing?: boolean;
 };
 
 /**

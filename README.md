@@ -181,6 +181,32 @@ Use the RRSet helper to create, update, or delete records inside an existing zon
 
 ---
 
+### PowerDNS 5.2 features
+
+These options need PowerDNS Authoritative 5.2 or newer:
+
+```ts
+// Include the number of records in the response
+const zone = await client.zones().get({ id: 'example.org.' }, { record_count: true });
+console.log(zone.record_count);
+
+// Accept record contents that differ from their normalized form (strict by default)
+await client.zones().create({ name: 'example.org.', kind: ZoneType.Native, relaxed_content_parsing: true });
+await client
+  .zones()
+  .rrset({ id: 'example.org.' }, { name: 'www.example.org.', type: 'TXT', ttl: 300 }, { relaxed_content_parsing: true })
+  .create({ record: { content: '"hello"', disabled: false } });
+
+// Transfer a secondary zone from a specific primary
+await client.zones().axfrRetrieve({ id: 'example.org.' }, { primary: '192.0.2.53' });
+
+// Address one of several TSIG keys that share a name
+await client.tsigkeys.getWithAlgorithm({ id: 'tsig.', algorithm: 'hmac-sha256' });
+await client.tsigkeys.deleteWithAlgorithm({ id: 'tsig.', algorithm: 'hmac-sha256' });
+```
+
+---
+
 ### `client.metrics.get()`
 
 ```ts

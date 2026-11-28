@@ -212,6 +212,8 @@ export class Client<E = any> {
                 rrset_name: string;
                 rrset_type: string;
                 include_disabled: boolean;
+                /** Include `record_count` in the response (PowerDNS 5.2+). */
+                record_count: boolean;
             }> = {}
         ): Promise<Zone> =>
             this.requestJson(
@@ -231,8 +233,15 @@ export class Client<E = any> {
          *
          * @param zone - Zone identifier.
          * @param target - RRSet name, type, and optional ttl.
+         * @param options - Optional flags sent with every `update`/`create` patch.
+         * `relaxed_content_parsing` accepts record contents that differ from their
+         * normalized form instead of rejecting them (PowerDNS 5.2+).
          */
-        rrset: (zone: { id: string }, target: { name: string; type: string; ttl?: number }) => ({
+        rrset: (
+            zone: { id: string },
+            target: { name: string; type: string; ttl?: number },
+            options: { relaxed_content_parsing?: boolean } = {}
+        ) => ({
             /**
              * Deletes the targeted RRSet from the zone.
              */
@@ -286,8 +295,9 @@ export class Client<E = any> {
                     {
                         method: 'PATCH',
                         body: JSON.stringify({
-                            rrsets: [{...target, ttl, changetype: 'REPLACE', records, comments}]
-                        } satisfies Pick<Zone, 'rrsets'>)
+                            rrsets: [{...target, ttl, changetype: 'REPLACE', records, comments}],
+                            ...options
+                        } satisfies Pick<Zone, 'rrsets'> & typeof options)
                     }
                 );
                 return {};
@@ -337,7 +347,7 @@ export class Client<E = any> {
                     `/servers/${encodePathSegment(server.id)}/zones/${encodePathSegment(zone.id)}`,
                     {
                         method: 'PATCH',
-                        body: JSON.stringify(update)
+                        body: JSON.stringify({...update, ...options})
                     }
                 );
                 return {};
@@ -357,11 +367,15 @@ export class Client<E = any> {
          * Triggers an AXFR retrieve operation for a secondary zone.
          *
          * @param zone - Zone identifier.
+         * @param options - `primary` picks the primary server address to transfer
+         * from instead of the zone's configured primaries (PowerDNS 5.2+).
          */
-        axfrRetrieve: (zone: { id: string }): Promise<void> =>
+        axfrRetrieve: (zone: { id: string }, options: { primary?: string } = {}): Promise<void> =>
             this.requestVoid(
                 `/servers/${encodePathSegment(server.id)}/zones/${encodePathSegment(zone.id)}/axfr-retrieve`,
-                {method: 'PUT'}
+                options.primary === undefined
+                    ? {method: 'PUT'}
+                    : {method: 'PUT', body: JSON.stringify({primary: options.primary})}
             ),
         /**
          * Sends DNS NOTIFY for a zone.
@@ -568,7 +582,36 @@ export class Client<E = any> {
         delete: (key: { id: string }, server: { id: string } = this.server): Promise<void> =>
             this.requestVoid(`/servers/${encodePathSegment(server.id)}/tsigkeys/${encodePathSegment(key.id)}`, {
                 method: 'DELETE'
-            })
+            }),
+        /**
+         * Reads the TSIG key with this name and algorithm, for when several keys
+         * share a name. Requires PowerDNS 5.2+.
+         *
+         * @param key - TSIG key id and algorithm, e.g. `hmac-sha256`.
+         * @param server - Optional server override.
+         */
+        getWithAlgorithm: (
+            key: { id: string; algorithm: string },
+            server: { id: string } = this.server
+        ): Promise<TSIGKey> =>
+            this.requestJson(
+                `/servers/${encodePathSegment(server.id)}/tsigkeys/${encodePathSegment(key.id)}/${encodePathSegment(key.algorithm)}`
+            ),
+        /**
+         * Deletes only the TSIG key with this name and algorithm, for when several
+         * keys share a name. Requires PowerDNS 5.2+.
+         *
+         * @param key - TSIG key id and algorithm, e.g. `hmac-sha256`.
+         * @param server - Optional server override.
+         */
+        deleteWithAlgorithm: (
+            key: { id: string; algorithm: string },
+            server: { id: string } = this.server
+        ): Promise<void> =>
+            this.requestVoid(
+                `/servers/${encodePathSegment(server.id)}/tsigkeys/${encodePathSegment(key.id)}/${encodePathSegment(key.algorithm)}`,
+                {method: 'DELETE'}
+            )
     };
 
     /**

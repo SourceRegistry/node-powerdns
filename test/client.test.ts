@@ -473,4 +473,79 @@ describe('Client', () => {
 			'http://127.0.0.1:8081/api/v1/servers/localhost/cache/flush?domain=example.org.'
 		);
 	});
+
+	it('addresses TSIG keys by algorithm only through the WithAlgorithm methods', async () => {
+		const key = { type: 'TSIGKey', id: 'tsig.', name: 'tsig.', algorithm: 'hmac-sha256', key: 'abc' } as const;
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementationOnce(async () => jsonResponse(key))
+			.mockImplementationOnce(async () => textResponse(null, 204))
+			.mockImplementationOnce(async () => jsonResponse(key))
+			.mockImplementationOnce(async () => textResponse(null, 204));
+		const client = makeClient();
+
+		await expect(client.tsigkeys.getWithAlgorithm({ id: 'tsig.', algorithm: 'hmac-sha256' })).resolves.toEqual(key);
+		await expect(
+			client.tsigkeys.deleteWithAlgorithm({ id: 'tsig.', algorithm: 'hmac-sha256' }, { id: 'other' })
+		).resolves.toBeUndefined();
+		// A full key object (which carries `algorithm`) keeps using the plain route.
+		await client.tsigkeys.get(key);
+		await client.tsigkeys.delete(key);
+
+		expect(fetchMock.mock.calls.map(([url, init]) => [url, (init as RequestInit).method ?? 'GET'])).toEqual([
+			['http://127.0.0.1:8081/api/v1/servers/localhost/tsigkeys/tsig./hmac-sha256', 'GET'],
+			['http://127.0.0.1:8081/api/v1/servers/other/tsigkeys/tsig./hmac-sha256', 'DELETE'],
+			['http://127.0.0.1:8081/api/v1/servers/localhost/tsigkeys/tsig.', 'GET'],
+			['http://127.0.0.1:8081/api/v1/servers/localhost/tsigkeys/tsig.', 'DELETE']
+		]);
+	});
+
+	it('sends an AXFR primary override only when one is given', async () => {
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => textResponse(null, 204));
+		const zones = makeClient().zones();
+
+		await zones.axfrRetrieve({ id: 'example.org.' });
+		await zones.axfrRetrieve({ id: 'example.org.' }, { primary: '192.0.2.53' });
+
+		const url = 'http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.org./axfr-retrieve';
+		expect(fetchMock.mock.calls[0][0]).toBe(url);
+		expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('PUT');
+		expect((fetchMock.mock.calls[0][1] as RequestInit).body).toBeUndefined();
+		expect(fetchMock.mock.calls[1][0]).toBe(url);
+		expect((fetchMock.mock.calls[1][1] as RequestInit).body).toBe(JSON.stringify({ primary: '192.0.2.53' }));
+	});
+
+	it('supports record_count and relaxed_content_parsing', async () => {
+		const existing = {
+			...exampleZone,
+			rrsets: [{ name: 'www.example.org.', type: 'A', ttl: 300, records: [], comments: [] }]
+		};
+		const fetchMock = vi
+			.spyOn(globalThis, 'fetch')
+			.mockImplementationOnce(async () => jsonResponse({ ...exampleZone, record_count: 3 }))
+			.mockImplementationOnce(async () => jsonResponse(exampleZone, 201))
+			.mockImplementationOnce(async () => jsonResponse(existing))
+			.mockImplementationOnce(async () => textResponse(null, 204))
+			.mockImplementationOnce(async () => jsonResponse(existing))
+			.mockImplementationOnce(async () => textResponse(null, 204));
+		const zones = makeClient().zones();
+
+		await expect(zones.get({ id: 'example.org.' }, { record_count: true })).resolves.toMatchObject({ record_count: 3 });
+		await zones.create({ name: 'example.org.', kind: ZoneType.Native, relaxed_content_parsing: true });
+		const rrset = zones.rrset(
+			{ id: 'example.org.' },
+			{ name: 'www.example.org.', type: 'A' },
+			{ relaxed_content_parsing: true }
+		);
+		await rrset.update({ records: [{ content: '192.0.2.1', disabled: false }] });
+		await rrset.create({ record: { content: '192.0.2.2', disabled: false } });
+
+		const body = (i: number) => JSON.parse((fetchMock.mock.calls[i][1] as RequestInit).body as string);
+		expect(fetchMock.mock.calls[0][0]).toBe(
+			'http://127.0.0.1:8081/api/v1/servers/localhost/zones/example.org.?record_count=true'
+		);
+		expect(body(1)).toEqual({ name: 'example.org.', kind: ZoneType.Native, relaxed_content_parsing: true });
+		expect(body(3)).toMatchObject({ relaxed_content_parsing: true, rrsets: [{ changetype: 'REPLACE' }] });
+		expect(body(5)).toMatchObject({ relaxed_content_parsing: true, rrsets: [{ changetype: 'REPLACE' }] });
+	});
 });
