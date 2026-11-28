@@ -183,7 +183,7 @@ describe('Client', () => {
 	it('throws a fallback HTTP error when metrics response is not JSON', async () => {
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async () => textResponse('failure', 502));
 
-		expect(makeClient().metrics.get()).rejects.toEqual({
+		await expect(makeClient().metrics.get()).rejects.toEqual({
 			error: 'HTTP 502 '
 		});
 	});
@@ -191,7 +191,7 @@ describe('Client', () => {
 	it('throws the PowerDNS error payload on non-2xx responses', async () => {
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async () => jsonResponse({ error: 'boom', errors: ['detail'] }, 500));
 
-		expect(makeClient().servers.get()).rejects.toEqual({
+		await expect(makeClient().servers.get()).rejects.toEqual({
 			error: 'boom',
 			errors: ['detail']
 		});
@@ -200,7 +200,7 @@ describe('Client', () => {
 	it('throws when JSON is requested but the API returns text', async () => {
 		vi.spyOn(globalThis, 'fetch').mockImplementation(async () => textResponse('not-json'));
 
-		expect(makeClient().servers.list()).rejects.toEqual({
+		await expect(makeClient().servers.list()).rejects.toEqual({
 			error: 'API response is not JSON',
 			errors: ['Use _raw() for non-JSON responses']
 		});
@@ -342,10 +342,10 @@ describe('Client', () => {
 			.zones()
 			.rrset({ id: 'example.org.' }, { name: 'www.example.org.', type: 'A' });
 
-		expect(rrset.update({records: []})).rejects.toEqual({
+		await expect(rrset.update({records: []})).rejects.toEqual({
 			error: 'RRSet ttl is required when no existing RRSet is found'
 		});
-		expect(rrset.create({record: {content: '203.0.113.10', disabled: false}})).rejects.toEqual({
+		await expect(rrset.create({record: {content: '203.0.113.10', disabled: false}})).rejects.toEqual({
 			error: 'RRSet ttl is required when no existing RRSet is found'
 		});
 	});
@@ -384,35 +384,35 @@ describe('Client', () => {
 
 		const client = makeClient();
 
-		expect(client.views.list()).resolves.toEqual({views: ['internal']});
-		expect(client.views.get('internal')).resolves.toEqual({zones: ['example.org.']});
+		await expect(client.views.list()).resolves.toEqual({views: ['internal']});
+		await expect(client.views.get('internal')).resolves.toEqual({zones: ['example.org.']});
 		await expect(client.views.addZone('internal', { name: 'example.org.' })).resolves.toBeUndefined();
 		await expect(client.views.removeZone('internal', { id: 'example.org.' })).resolves.toBeUndefined();
-		expect(client.networks.list()).resolves.toEqual({networks: []});
-		expect(client.networks.get({ip: '192.0.2.1', prefixlen: 24})).resolves.toEqual({networks: []});
+		await expect(client.networks.list()).resolves.toEqual({networks: []});
+		await expect(client.networks.get({ip: '192.0.2.1', prefixlen: 24})).resolves.toEqual({networks: []});
 		await expect(client.networks.set({ ip: '192.0.2.1', prefixlen: 24 }, { view: 'internal' })).resolves.toBeUndefined();
-		expect(client.metadata.list({id: 'example.org.'})).resolves.toEqual([
+		await expect(client.metadata.list({id: 'example.org.'})).resolves.toEqual([
 			{kind: 'ALLOW-AXFR-FROM', metadata: ['127.0.0.1']}
 		]);
 		await expect(
 			client.metadata.create({ id: 'example.org.' }, { kind: 'ALLOW-AXFR-FROM', metadata: ['127.0.0.1'] })
 		).resolves.toBeUndefined();
-		expect(client.metadata.get({id: 'example.org.'}, {kind: 'ALLOW-AXFR-FROM'})).resolves.toEqual({
+		await expect(client.metadata.get({id: 'example.org.'}, {kind: 'ALLOW-AXFR-FROM'})).resolves.toEqual({
 			kind: 'ALLOW-AXFR-FROM',
 			metadata: ['127.0.0.1']
 		});
-		expect(
+		await expect(
 			client.metadata.update({id: 'example.org.'}, {kind: 'ALLOW-AXFR-FROM', metadata: ['127.0.0.2']})
 		).resolves.toEqual({
 			kind: 'ALLOW-AXFR-FROM',
 			metadata: ['127.0.0.2']
 		});
 		await expect(client.metadata.delete({ id: 'example.org.' }, { kind: 'ALLOW-AXFR-FROM' })).resolves.toBeUndefined();
-		expect(client.cryptokeys.list({id: 'example.org.'})).resolves.toEqual([]);
-		expect(
+		await expect(client.cryptokeys.list({id: 'example.org.'})).resolves.toEqual([]);
+		await expect(
 			client.cryptokeys.create({id: 'example.org.'}, {keytype: 'ksk', active: true, published: false})
 		).resolves.toEqual({id: 1, active: true, published: false});
-		expect(client.cryptokeys.get({id: 'example.org.'}, {id: '1'})).resolves.toEqual({
+		await expect(client.cryptokeys.get({id: 'example.org.'}, {id: '1'})).resolves.toEqual({
 			id: 1,
 			active: true,
 			published: false
@@ -421,15 +421,15 @@ describe('Client', () => {
 			client.cryptokeys.update({ id: 'example.org.' }, { id: '1', active: true, published: false })
 		).resolves.toBeUndefined();
 		await expect(client.cryptokeys.delete({ id: 'example.org.' }, { id: '1' })).resolves.toBeUndefined();
-		expect(client.tsigkeys.list()).resolves.toEqual([]);
-		expect(client.tsigkeys.create({name: 'tsig.', algorithm: 'hmac-md5'})).resolves.toEqual({
+		await expect(client.tsigkeys.list()).resolves.toEqual([]);
+		await expect(client.tsigkeys.create({name: 'tsig.', algorithm: 'hmac-md5'})).resolves.toEqual({
 			name: 'tsig.',
 			id: 'tsig.',
 			algorithm: 'hmac-md5',
 			key: 'abc',
 			type: 'TSIGKey'
 		});
-		expect(
+		await expect(
 			client.tsigkeys.update({id: 'tsig.', algorithm: 'hmac-sha256', key: 'def'})
 		).resolves.toEqual({
 			name: 'tsig.',
@@ -439,24 +439,24 @@ describe('Client', () => {
 			type: 'TSIGKey'
 		});
 		await expect(client.tsigkeys.delete({ id: 'tsig.' })).resolves.toBeUndefined();
-		expect(client.autoprimaries.list()).resolves.toEqual([]);
+		await expect(client.autoprimaries.list()).resolves.toEqual([]);
 		await expect(
 			client.autoprimaries.create({ ip: '192.0.2.1', nameserver: 'ns1.example.org', account: 'ops' })
 		).resolves.toBeUndefined();
 		await expect(
 			client.autoprimaries.delete({ ip: '192.0.2.1', nameserver: 'ns1.example.org' })
 		).resolves.toBeUndefined();
-		expect(
+		await expect(
 			client.search.list({q: 'www', max: 5, object_type: 'record'})
 		).resolves.toEqual([]);
-		expect(client.statistics.get({statistic: 'packetcache-hits', includerings: false})).resolves.toEqual([
+		await expect(client.statistics.get({statistic: 'packetcache-hits', includerings: false})).resolves.toEqual([
 			{name: 'packetcache-hits', type: 'StatisticItem', value: '1'}
 		]);
-		expect(client.cache.flush({domain: 'example.org.'})).resolves.toEqual({
+		await expect(client.cache.flush({domain: 'example.org.'})).resolves.toEqual({
 			count: 1,
 			result: 'Flushed cache.'
 		});
-		expect(client.config.get()).resolves.toEqual([
+		await expect(client.config.get()).resolves.toEqual([
 			{name: 'webserver-port', type: 'ConfigSetting', value: '8081'}
 		]);
 

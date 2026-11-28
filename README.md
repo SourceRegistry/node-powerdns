@@ -45,7 +45,7 @@ You can import the client as either the default export or the named `Client` exp
 npm install node-powerdns
 ```
 
-Node.js 18 or newer is recommended because the client relies on the built-in `fetch()` API.
+Requires Node.js 22.12 or newer.
 
 ---
 
@@ -75,6 +75,14 @@ const client = new PowerDNS({
   version: '/api/v1'
 });
 ```
+
+This package is ESM-only. CommonJS code can still load it with `require()`, which Node.js 22.12+ supports for ES modules:
+
+```js
+const { Client, Versions } = require('node-powerdns');
+```
+
+TypeScript projects that compile to CommonJS need `"module": "node20"` or `"nodenext"` (TypeScript 5.8+) for this to type-check.
 
 ### 2. Read server information
 
@@ -263,7 +271,7 @@ try {
 
 ## Runtime requirements
 
-- Node.js 18+.
+- Node.js 22.12+.
 - A reachable PowerDNS Authoritative API endpoint.
 - A valid PowerDNS API key supplied through `X-API-Key`.
 
